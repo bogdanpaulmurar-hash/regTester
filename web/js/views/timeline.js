@@ -422,7 +422,10 @@ export async function render(root, ctx, params) {
   }
 
   // opened from a link in another panel or page
-  ctx.openers.timeline = r => edit(r);
+  ctx.openers.timeline = r => {
+    if (st.view === 'history' || st.view === 'quality') { st.view = 'list'; save(); paint(); }
+    edit(r);
+  };
   await load();
 }
 

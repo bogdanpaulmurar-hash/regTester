@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import shutil
 import sys
 import tempfile
@@ -322,6 +323,47 @@ class ApiTests(unittest.TestCase):
             self.assertIn(b"regTester", r.read())
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(self.base.replace("/api/", "/") + "../backend/db.py")
+
+
+class HttpCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        db = Database(self.dir / "regtester.db")
+        db.set_settings({"require_login": False, "port": 0}, "t")
+        db.close()
+        self.ctx = AppContext(self.dir, ROOT / "web")
+        self.server = AppServer(self.ctx)
+        self.server.start()
+        self.base = f"http://127.0.0.1:{self.server.httpd.server_address[1]}/"
+
+    def tearDown(self):
+        self.server.stop()
+        for handler in list(logging.getLogger("regtester").handlers):
+            handler.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def get(self, path, headers=None):
+        with urllib.request.urlopen(urllib.request.Request(self.base + path, headers=headers or {})) as r:
+            return r.headers, r.read()
+
+    def test_list_cache_follows_every_save(self):
+        titles = lambda: [r["title"] for r in json.loads(self.get("api/records?section=specs")[1])]
+        self.assertEqual(titles(), [])
+        rec = self.ctx.db.create("specs", {"title": "a"}, "t")
+        self.assertEqual(titles(), ["a"])
+        self.assertEqual(titles(), ["a"])
+        self.ctx.db.update(rec["id"], {"title": "b"}, "t")
+        self.assertEqual(titles(), ["b"])
+        self.ctx.db.delete(rec["id"], "t")
+        self.assertEqual(titles(), [])
+
+    def test_static_files_are_sent_only_when_changed(self):
+        headers, body = self.get("css/app.css")
+        self.assertTrue(body)
+        with self.assertRaises(urllib.error.HTTPError) as not_modified:
+            self.get("css/app.css", {"If-None-Match": headers["ETag"]})
+        self.assertEqual(not_modified.exception.code, 304)
+        self.assertEqual(self.get("fonts/ibm-plex-sans-latin-wght-normal.woff2")[0]["Content-Type"], "font/woff2")
 
 
 if __name__ == "__main__":

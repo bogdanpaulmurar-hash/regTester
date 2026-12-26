@@ -251,6 +251,9 @@ export async function render(root, ctx, params) {
   }
 
   // opened from a link in another panel or page
-  ctx.openers.specs = r => edit(docs.find(d => d.r.id === r.id)?.r || r);
+  ctx.openers.specs = r => {
+    if (st.tab === 'history') { st.tab = 'search'; save(); paint(); }
+    edit(docs.find(d => d.r.id === r.id)?.r || r);
+  };
   await load();
 }

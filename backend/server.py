@@ -37,6 +37,7 @@ PAGES = ("dashboard", "reports", "timeline", "coverage", "triage", "transcripts"
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("font/woff2", ".woff2")
 
 
 class ApiError(Exception):

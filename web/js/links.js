@@ -17,9 +17,12 @@ const norm = k => String(k || '').trim().toUpperCase();
 /** All records the user may see in the linkable sections. */
 export async function loadLinkable(ctx) {
   const lists = await Promise.all(LINKABLE.map(s => (ctx.canPage(PAGE_OF_SECTION[s]) ? ctx.records(s).catch(() => []) : Promise.resolve([]))
-    .then(rs => rs.map(r => ({ ...r, section: r.section || s })))));
-  return lists.flat();
+    .then(rs => (rs.every(r => r.section) ? rs : rs.map(r => ({ ...r, section: r.section || s }))))));
+  // same lists as last time (they come from the page cache): keep the joined list, so its index can be reused
+  if (!lastAll || lists.some((l, i) => l !== lastAll.lists[i] && (l.length || lastAll.lists[i].length))) lastAll = { lists, all: lists.flat() };
+  return lastAll.all;
 }
+let lastAll = null;
 
 /** Text of a record that may mention other records. */
 export function recordText(r) {
@@ -29,7 +32,22 @@ export function recordText(r) {
   return parts.filter(x => typeof x === 'string' && x).join(' \n ');
 }
 
+/** Codes mentioned in a stored record, in upper case; kept per record object (a saved record is a new object). */
+const mentionCache = new WeakMap();
+function mentionedKeys(r) {
+  let set = mentionCache.get(r);
+  if (!set) { set = new Set((recordText(r).match(TOKEN_RE) || []).map(norm)); mentionCache.set(r, set); }
+  return set;
+}
+
+const indexCache = new WeakMap();
 function keyIndex(all) {
+  let idx = indexCache.get(all);
+  if (!idx) { idx = buildKeyIndex(all); indexCache.set(all, idx); }
+  return idx;
+}
+
+function buildKeyIndex(all) {
   const idx = new Map();
   for (const r of all) {
     for (const k of [r.key, r.section === 'docs' ? r.data?.meta?.code || r.data?.story : null]) {
@@ -64,7 +82,7 @@ export function linksOf(r, all) {
   for (const x of all) {
     if (seen.has(x.id)) continue;
     if ((x.data?.rel || []).some(l => l.id === r.id)) { back.push({ rec: x, how: 'link' }); seen.add(x.id); continue; }
-    if (myKey && (recordText(x).match(TOKEN_RE) || []).some(tok => norm(tok) === myKey)) { back.push({ rec: x, how: 'mention' }); seen.add(x.id); }
+    if (myKey && mentionedKeys(x).has(myKey)) { back.push({ rec: x, how: 'mention' }); seen.add(x.id); }
   }
   return { manual, found, back };
 }

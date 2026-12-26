@@ -326,9 +326,23 @@ export function snippet(text, terms, len = 220) {
 const HTML_RE = /<\/?(p|br|b|i|u|ul|ol|li|img|span|div|table|tr|td|a|strong|em)\b[^>]*>/i;
 export function isHtml(s) { return typeof s === 'string' && HTML_RE.test(s); }
 
+// Parsing HTML is slow and the same texts are read by search, links and coverage: the latest results are kept.
+const plainCache = new Map();
+const PLAIN_MAX = 6000;
+
 /** Plain text of a field (HTML or text): for search, CSV, reports and snippets. */
 export function plainText(s) {
   if (!isHtml(s)) return String(s ?? '');
+  let out = plainCache.get(s);
+  if (out === undefined) {
+    out = htmlToText(s);
+    if (plainCache.size >= PLAIN_MAX) plainCache.delete(plainCache.keys().next().value);
+    if (s.length < 200000) plainCache.set(s, out); // not for texts with images still embedded
+  }
+  return out;
+}
+
+function htmlToText(s) {
   const doc = new DOMParser().parseFromString(`<div>${s}</div>`, 'text/html');
   const root = doc.body.firstChild;
   root.querySelectorAll('br').forEach(b => b.replaceWith('\n'));

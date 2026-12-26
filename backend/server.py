@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 import logging
 import mimetypes
@@ -67,6 +68,8 @@ class AppContext:
         self.switch_lock = threading.RLock()
         self.shared_error = ""
         self.db: Database = self.local
+        self._lists: dict[str, tuple[Any, bytes]] = {}
+        self._lists_lock = threading.Lock()
         self._open_data()
         self.auth = Auth(self.db, self.local)
         settings = self.db.get_settings()
@@ -76,6 +79,20 @@ class AppContext:
         self.on_quit: Callable[[], None] | None = None
         self.bound_host = "127.0.0.1"
         self.bound_port = settings["port"]
+
+    def records_json(self, section: str) -> bytes:
+        """The list of a section as sent to the browser, kept until anything is saved (from any computer)."""
+        db = self.db
+        # read before the list: a change saved in between only makes the next request read again
+        stamp = (db, db.readonly, tuple(db.data_stamp().values()))
+        with self._lists_lock:
+            hit = self._lists.get(section)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        body = json.dumps(db.list_records(section), ensure_ascii=False, default=str).encode()
+        with self._lists_lock:
+            self._lists[section] = (stamp, body)
+        return body
 
     # ------------------------------------------------------------ data location
     def _open_data(self) -> None:
@@ -268,21 +285,30 @@ def make_handler(ctx: AppContext):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"regTester/{__version__}"
         protocol_version = "HTTP/1.1"
+        # headers and body leave together, without waiting for the browser to confirm the first packet
+        wbufsize = 64 * 1024
+        disable_nagle_algorithm = True
 
         # ----------------------------------------------------------- plumbing
         def log_message(self, fmt, *args):  # route http.server noise to DEBUG
             LOG.debug("%s %s", self.address_string(), fmt % args)
 
         def _send(self, status: int, body: bytes, ctype: str, headers: dict | None = None):
+            headers = dict(headers or {})
+            if (len(body) > 2048 and not self._is_local() and ctype.startswith(("text/", "application/json", "application/manifest"))
+                    and "gzip" in (self.headers.get("Accept-Encoding") or "")):
+                body = gzip.compress(body, 5)  # a phone on the Wi-Fi; on the same computer it would only cost time
+                headers.update({"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
-            for k, v in (headers or {}).items():
+            for k, v in headers.items():
                 self.send_header(k, v)
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+            self.wfile.flush()
 
         def _json(self, payload: Any, status: int = 200):
             self._send(status, json.dumps(payload, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8",
@@ -401,8 +427,16 @@ def make_handler(ctx: AppContext):
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype.endswith(("javascript", "json", "manifest+json")):
                 ctype += "; charset=utf-8"
-            cache = "no-cache"
-            self._send(200, target.read_bytes(), ctype, {"Cache-Control": cache})
+            st = target.stat()
+            etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+            headers = {"Cache-Control": "no-cache", "ETag": etag}  # always asked for, sent again only when changed
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                return
+            self._send(200, target.read_bytes(), ctype, headers)
 
         # --------------------------------------------------------------- API
         def _api(self, method: str, parts: list[str], q: dict[str, str]):
@@ -516,7 +550,7 @@ def make_handler(ctx: AppContext):
                     if section not in SECTIONS:
                         raise ApiError(400, "unknown section")
                     self._need(user, section)
-                    self._json(ctx.db.list_records(section)); return
+                    self._send(200, ctx.records_json(section), "application/json; charset=utf-8", {"Cache-Control": "no-store"}); return
                 if method == "POST":
                     body = self._body()
                     section = body.get("section", "")
@@ -782,6 +816,13 @@ class _Server(ThreadingHTTPServer):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def handle_error(self, request, client_address):
+        """A browser that closed the connection early (page left while loading) is not an error."""
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            LOG.debug("Connection closed by %s", client_address[0])
+        else:
+            LOG.exception("Request from %s failed", client_address[0])
 
 
 class AppServer:

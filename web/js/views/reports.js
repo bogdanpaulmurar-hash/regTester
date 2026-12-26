@@ -75,8 +75,17 @@ export async function render(root, ctx) {
   }
 
   // ----------------------------------------------------------- metrics
-  const testsOf = f => T.filter(x => (x.data?.feature && String(x.data.feature).toUpperCase() === String(f.key).toUpperCase())
-    || (x.data?.rel || []).some(l => l.id === f.id) || (f.data?.rel || []).some(l => l.id === x.id));
+  // test cases of a function: by its code or by a link set on either side (looked up once per function)
+  const byFeature = new Map(), byRel = new Map();
+  const put = (map, k, x) => { const l = map.get(k); if (l) l.push(x); else map.set(k, [x]); };
+  T.forEach(x => { if (x.data?.feature) put(byFeature, String(x.data.feature).toUpperCase(), x); for (const l of x.data?.rel || []) put(byRel, l.id, x); });
+  const byId = new Map(T.map(x => [x.id, x])), testCache = new Map();
+  const testsOf = f => {
+    if (!testCache.has(f)) {
+      testCache.set(f, [...new Set([...(byFeature.get(String(f.key).toUpperCase()) || []), ...(byRel.get(f.id) || []), ...(f.data?.rel || []).map(l => byId.get(l.id)).filter(Boolean)])]);
+    }
+    return testCache.get(f);
+  };
   function measure(p) {
     const has = !!(p.s && p.e);
     const errFirst = r => day(r.data?.first) || day(r.data?.first_import);

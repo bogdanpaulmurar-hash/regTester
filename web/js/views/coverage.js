@@ -359,7 +359,7 @@ export async function render(root, ctx, params) {
   }
 
   // opened from a link in another panel or page
-  ctx.openers.features = r => editFeature(data.features.find(y => y.id === r.id) || r);
-  ctx.openers.tests = r => editTest(data.tests.find(y => y.id === r.id) || r);
+  ctx.openers.features = r => { st.tab = 'features'; save(); paint(); editFeature(data.features.find(y => y.id === r.id) || r); };
+  ctx.openers.tests = r => { st.tab = 'catalog'; save(); paint(); editTest(data.tests.find(y => y.id === r.id) || r); };
   await load();
 }

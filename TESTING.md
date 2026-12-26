@@ -5,6 +5,17 @@ Pași de test pentru versiunile netestate. Ce a fost testat și confirmat (✅ �
 ## Actualizare înainte de test (valabilă pentru orice versiune)
 Închizi regTester din iconița din tray. În clona locală: `git fetch`, apoi `git reset --hard origin/main` (nu `git pull`). Pornești `start.bat`, Ctrl+F5 în browser. În meniu, sub nume, apare versiunea așteptată.
 
+## 0.8.0 — viteză, aspect nou, căutare globală
+Versiunea așteptată în meniu: v0.8.0. Ctrl+F5 după prima pornire.
+- Panou release cu datele reale: cifrele apar în câteva secunde; parcursul release-ului arată pasul „În curs”. Așteptat: aceiași pași și aceleași cifre ca înainte (mai puțin „fereastra de regtest”).
+- Ctrl+K: cauți un ID de eroare, un user story (US-…), o versiune; Enter deschide elementul în pagina lui.
+- „Deschise din fereastra de regtest”: aceeași cifră pe Panou release și pe Erori & run-uri.
+- Deutsch › Dokumentation › Schreiben: șablonul, secțiunile și ajutorul sunt în germană.
+- Istoric › Compară: numele câmpurilor ca în formulare; după salvarea doar a notițelor nu apare „Status în regTester”.
+- Deschidere din legătură cu pagina pe tabul Istoric: tabul din spate se mută pe lista potrivită.
+- Fără internet: literele arată la fel (fonturile vin cu aplicația).
+- Telefon pe Wi-Fi (opțional): meniul, lupa de sus, parcursul pe verticală.
+
 ## 0.4.1 — sortare cronologică inversă
 - Test cases & acoperire › Catalog: sortare Data adăugării, Ultima modificare, Grup. Așteptat: implicit cele mai noi sus; la Grup revin titlurile de grup; la sortarea după dată, grupul apare sub titlu.
 - Acoperire › Matrice: sortare Ultima modificare, Release, Nume. Așteptat: la Release cel mai nou e sus; la Nume butonul de inversare dispare.

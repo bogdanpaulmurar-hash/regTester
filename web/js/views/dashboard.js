@@ -36,19 +36,27 @@ export async function render(root, ctx) {
   if (win?.current) headline = t('dash_in_window', { title: win.r.title, n: daysBetween(today, parseIso(win.e)) });
   else if (nextProd) headline = t('dash_prod_in', { n: daysBetween(today, nextProd.s), d: fmtDate(nextProd.s) });
 
-  root.appendChild(h('div', { class: 'page-head' },
-    h('div', null, h('div', { class: 'small muted' }, t('dash_current_release')), h('h1', null, release || '—')),
-    h('div', { style: { fontSize: '15px' } }, h('b', null, headline))));
+  // progress of the release: from the start of its first step to the end of the PROD deployment
+  const from = steps[0]?.s, to = steps.length ? Math.max(...steps.map(x => x.e.getTime())) : 0;
+  const pct = from && to > from ? Math.min(100, Math.max(0, Math.round((today - from) / (to - from) * 100))) : null;
+  root.appendChild(h('div', { class: 'page-head hero' },
+    h('div', null, h('div', { class: 'small' }, t('dash_current_release')), h('h1', null, release || '—')),
+    h('div', { class: 'hero-side' }, h('b', null, headline),
+      pct === null ? null : [h('div', { class: 'meter', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': t('dash_progress', { p: pct }) },
+        h('span', { style: { width: pct + '%' } })), h('div', { class: 'small' }, t('dash_progress', { p: pct }))])));
 
   if (steps.length) {
-    root.appendChild(h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' } }, steps.map((x, i) => {
+    const short = d => fmtDate(d, { day: '2-digit', month: 'short' });
+    const track = h('ol', { class: 'track' }, steps.map(x => {
       const state = x.e < today ? 'done' : x.s <= today ? 'active' : 'next';
-      return h('div', { class: 'card', style: { padding: '12px 14px', borderTop: `4px solid ${state === 'next' ? 'var(--line)' : colors[x.kind] || 'var(--accent)'}` } },
-        h('div', { class: 'small muted' }, `${i + 1} · ${t('k_' + x.kind)}`),
-        h('div', { style: { fontWeight: 600, marginTop: '4px' } }, x.label),
-        h('div', { class: 'small' }, x.s.getTime() === x.e.getTime() ? fmtDate(x.s) : `${fmtDate(x.s, { day: '2-digit', month: 'short' })} – ${fmtDate(x.e, { day: '2-digit', month: 'short' })}`),
-        h('div', { style: { marginTop: '6px' } }, chip(t('dash_state_' + state), state === 'done' ? 'ok' : state === 'active' ? 'warn' : '')));
-    })));
+      return h('li', { class: state, title: `${t('k_' + x.kind)} · ${t('dash_state_' + state)}` }, h('i'),
+        h('span', { class: 'name' }, x.label.startsWith(release + ' ') ? x.label.slice(release.length + 1) : x.label),
+        h('span', { class: 'when' }, x.s.getTime() === x.e.getTime() ? short(x.s) : `${short(x.s)} – ${short(x.e)}`),
+        state === 'active' ? chip(t('dash_state_active'), 'warn') : h('span', { class: 'sr-only' }, t('dash_state_' + state)));
+    }));
+    root.appendChild(h('div', { class: 'card', style: { padding: 0 } }, track));
+    // long releases scroll sideways: start at what is running now
+    setTimeout(() => { const now = track.querySelector('.active, .next'); if (now) track.scrollLeft = now.offsetLeft - track.offsetLeft - track.clientWidth / 3; }, 0);
   } else if (!timeline.length && ctx.canPage('timeline')) {
     root.appendChild(emptyState(t('dash_no_timeline'), btn(ctx.pageLabel('timeline'), () => ctx.navigate('timeline'), { icon: 'calendar', cls: 'primary' })));
   }

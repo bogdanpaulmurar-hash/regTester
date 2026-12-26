@@ -79,7 +79,7 @@ export async function render(root, ctx, params) {
     if (!errors.length) { body.appendChild(emptyState(t('err_empty'), canWrite ? btn(t('err_import'), importErrors, { icon: 'upload', cls: 'primary' }) : null)); return; }
     const snap = lastSnap(), w = win(), changed = changedIds(snap);
     const open = errors.filter(r => isOpen(effStatus(r)));
-    const inWin = w ? errors.filter(r => within(r.data?.last, w.s, w.e)) : [];
+    const inWin = w ? open.filter(r => within(r.data?.last, w.s, w.e)) : [];
     const dk = (id, label, v, kind, values, enabled = true) => kpiBox(label, v, kind, enabled ? () => drill(values, id) : null, { id, active: st.drill === id });
     body.appendChild(h('div', { class: 'kpis' },
       dk('err_k_total', t('err_k_total'), errors.length, '', {}),
@@ -87,7 +87,7 @@ export async function render(root, ctx, params) {
       dk('err_k_new', t('err_k_new'), snap ? (snap.data.added || []).length : '—', snap?.data.added?.length ? 'bad' : '', { only: 'added' }, !!snap),
       dk('err_k_status', t('err_k_status'), snap ? (snap.data.status || []).length : '—', snap?.data.status?.length ? 'info' : '', { only: 'status' }, !!snap),
       dk('err_k_runs_up', t('err_k_runs_up'), snap ? (snap.data.runs_up || []).length : '—', snap?.data.runs_up?.length ? 'warn' : '', { only: 'runs_up' }, !!snap),
-      dk('err_k_window', t('err_k_window'), w ? inWin.length : '—', inWin.length ? 'warn' : '', { only: 'window' }, !!w)));
+      dk('err_k_window', t('err_k_window'), w ? inWin.length : '—', inWin.length ? 'warn' : '', { status: 'open', only: 'window' }, !!w)));
     if (st.drill) body.appendChild(drillBand(t(st.drill) + (st.q ? ` · ${st.q}` : ''), () => { drillClear(st); save(); paint(); }));
     body.appendChild(h('p', { class: 'hint', style: { margin: 0 } },
       snap ? t('err_last_import', { file: snap.data.file, at: fmtDate(snap.data.date) }) : '',
@@ -194,6 +194,7 @@ export async function render(root, ctx, params) {
         { key: 'data.notes', label: t('f_notes_rich'), type: 'rich', hint: t('err_notes_hint') }],
       beforeSave: (out, orig) => {
         const before = orig?.data?.own_status || '', after = out.data.own_status || '';
+        if (!after && orig?.data?.own_status === undefined) delete out.data.own_status;
         if (before === after) return;
         out.data.own_status_at = after ? new Date().toISOString().slice(0, 19) : '';
         out.data.own_status_by = after ? (ctx.user?.display || ctx.user?.username || '') : '';

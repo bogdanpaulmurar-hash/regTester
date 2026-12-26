@@ -356,6 +356,14 @@ def main():
             assert page.input_value("#sp-path") == "Billing › Other"
             assert page.locator(".spec-sec").count() == 7, page.locator(".spec-sec").count()
 
+            # global search: opens the record in its page
+            page.evaluate("location.hash = 'dashboard'"); page.wait_for_selector(".track")
+            page.keyboard.press("Control+k"); page.wait_for_selector("#pal-q"); page.keyboard.type("EI-150"); page.wait_for_timeout(400)
+            assert "EI-150" in page.locator(".pal-item").first.inner_text(), page.inner_text(".palette")[:300]
+            page.keyboard.press("Enter"); page.wait_for_selector(".drawer")
+            assert "#triage" in page.url and "EI-150" in page.inner_text(".drawer header h2"), page.url
+            page.keyboard.press("Escape")
+
             # system pages and languages
             for lang in ["ro", "de", "en"]:
                 page.evaluate(f"localStorage.setItem('rt.lang', JSON.stringify('{lang}'))")

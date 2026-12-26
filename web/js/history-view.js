@@ -19,22 +19,40 @@ function show(v, other, side) {
   return String(v).slice(0, 1500);
 }
 
-export function diffView(before, after) {
-  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
-  const rows = [];
-  for (const k of keys) {
+// names of stored fields as the user knows them from the forms
+const FIELD_LABEL = {
+  title: 'f_title', body: 'f_text', kind: 'f_type', key: 'f_key', tags: 'f_tags', data: 'tab_details',
+  'data.notes': 'f_notes_rich', 'data.own_status': 'err_own_status', 'data.status': 'f_status', 'data.release': 'f_release', 'data.sprint': 'f_sprint',
+  'data.module': 'f_module', 'data.start': 'f_start', 'data.end': 'f_end', 'data.env': 'f_env', 'data.ot': 'f_ot', 'data.owner': 'f_owner',
+  'data.substitute': 'f_substitute', 'data.location': 'f_location', 'data.keyword': 'f_keyword', 'data.links': 'f_links', 'data.feature': 'f_feature_code',
+  'data.rel': 'lnk_title', 'data.app': 'err_app', 'data.type': 'f_type', 'data.runs': 'err_runs', 'data.packages': 'err_packages', 'data.responsibles': 'err_resp',
+  'data.first': 'err_first', 'data.last': 'err_last', 'data.quality': 'cat_quality', 'data.count': 'cat_count', 'data.main': 'cat_main', 'data.sub': 'cat_sub',
+  'data.secondary': 'cat_secondary', 'data.own_status_at': 'fl_own_at', 'data.own_status_by': 'fl_own_by', 'data.status_since': 'err_status_since',
+  'data.prev_status': 'fl_prev_status', 'data.prev_runs': 'fl_prev_runs', 'data.first_import': 'err_first_import', 'data.last_import': 'fl_last_import',
+};
+export const fieldLabel = k => (FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k.replace(/^data\./, ''));
+const blank = v => v === undefined || v === null || v === '';
+const differs = (b, a) => !(blank(b) && blank(a)) && JSON.stringify(b) !== JSON.stringify(a);
+
+/** Names of the fields that changed between two versions. */
+function changedFields(before, after) {
+  const out = [];
+  for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
     if (k === 'id') continue;
     const b = before?.[k], a = after?.[k];
     if (k === 'data' && b && a && typeof b === 'object') {
-      for (const dk of new Set([...Object.keys(b), ...Object.keys(a)])) {
-        if (JSON.stringify(b[dk]) !== JSON.stringify(a[dk])) rows.push(['data.' + dk, b[dk], a[dk]]);
-      }
-    } else if (JSON.stringify(b) !== JSON.stringify(a)) rows.push([k, b, a]);
+      for (const dk of new Set([...Object.keys(b), ...Object.keys(a)])) if (differs(b[dk], a[dk])) out.push(['data.' + dk, b[dk], a[dk]]);
+    } else if (differs(b, a)) out.push([k, b, a]);
   }
+  return out;
+}
+
+export function diffView(before, after) {
+  const rows = changedFields(before, after);
   if (!rows.length) return h('div', { class: 'hint' }, t('hist_no_fields'));
   return h('div', { class: 'diff' },
     h('div', { class: 'k' }), h('div', { class: 'k' }, t('hist_before')), h('div', { class: 'k' }, t('hist_after')),
-    rows.map(([k, b, a]) => [h('div', { class: 'k' }, k), h('div', { class: 'b' }, show(b, a, 'b')), h('div', { class: 'a' }, show(a, b, 'a'))]));
+    rows.map(([k, b, a]) => [h('div', { class: 'k' }, fieldLabel(k)), h('div', { class: 'b' }, show(b, a, 'b')), h('div', { class: 'a' }, show(a, b, 'a'))]));
 }
 
 /** opts: { sections?: string[], record_id?, limit?, compact?, onRestored? } */
@@ -61,14 +79,18 @@ export async function renderHistory(container, ctx, opts = {}) {
     const shown = entries.slice().sort(directed((a, b) => a.ts - b.ts || a.id - b.id, opts.compact ? 'desc' : listOrder('history'))).filter(e => !q || `${e.user} ${e.section} ${e.action} ${e.summary} ${e.after?.title || e.before?.title || ''}`.toLowerCase().includes(q));
     if (!shown.length) { list.appendChild(emptyState(t('hist_empty'))); return; }
     for (const e of shown.slice(0, 400)) {
-      const title = e.after?.title || e.before?.title || e.record_id;
+      // an import entry has only its batch number: the file and the counts say what it was
+      const title = e.after?.title || e.before?.title || (e.action === 'import' ? e.summary : e.record_id);
+      // for edits, the stored summary lists internal names: show the labels of the changed fields instead
+      const summary = e.before && e.after && e.action === 'update' && e.section !== 'settings'
+        ? changedFields(e.before, e.after).map(([k]) => fieldLabel(k)).join(', ') : e.summary;
       const details = h('div', { hidden: true, class: 'stack', style: { paddingTop: '8px' } });
       let open = false;
       const canRestore = ctx.canWriteSection(e.section) && !['import', 'restore'].includes(e.action) && (e.after || e.before) && !['settings', 'admin'].includes(e.section);
       const row = h('div', { class: 'li', style: { flexWrap: 'wrap' } },
         chip(t('act_' + e.action.replace('-', '_')), ACTION_KIND[e.action]),
         h('div', { class: 'grow' },
-          h('div', null, h('b', null, title), e.summary && e.summary !== title ? h('span', { class: 'muted' }, ' · ', e.summary) : null),
+          h('div', null, h('b', null, title), summary && summary !== title ? h('span', { class: 'muted' }, ' · ', summary) : null),
           h('div', { class: 'small muted' }, `${fmtDateTime(e.ts)} · ${e.user} · ${t('sec_' + e.section)}`)),
         (e.before || e.after) ? btn(t('hist_details'), () => {
           open = !open; details.hidden = !open;

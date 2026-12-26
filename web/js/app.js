@@ -5,6 +5,7 @@ import { setImageApi } from './richtext.js';
 import { btn, clear, drillHash, fmtDate, h, icon, modal, store, toast } from './util.js';
 import { UI_VERSION } from './version.js';
 import { PAGE_OF_SECTION } from './links.js';
+import { openPalette } from './palette.js';
 
 const PAGES = [
   ['dashboard', 'home', () => import('./views/dashboard.js')],
@@ -86,6 +87,8 @@ function shell() {
     h('div', { class: 'brand' }, h('img', { src: ctx.api.logoUrl(), alt: '' }),
       h('div', null, h('b', null, ctx.settings.app_name || 'regTester'), h('small', null, ctx.api.demo ? t('demo_short') : t('tagline')),
         h('small', { class: 'mono', title: 'regTester', style: { opacity: .7 } }, `v${UI_VERSION}` + (ctx.api.serverVersion && ctx.api.serverVersion !== UI_VERSION ? ` · server v${ctx.api.serverVersion} ⚠` : '')))),
+    h('button', { type: 'button', class: 'nav-search', id: 'nav-search', onclick: () => { closeNav(); openPalette(ctx); } },
+      icon('search'), h('span', null, t('pal_button')), h('kbd', null, 'Ctrl K')),
     PAGES.filter(([id]) => ctx.canPage(id)).map(link),
     h('div', { class: 'nav-group' }, t('nav_system')),
     SYSTEM.filter(([id]) => ctx.canPage(id)).map(link),
@@ -99,7 +102,8 @@ function shell() {
   function closeNav() { navEl.classList.remove('open'); scrim.hidden = true; }
   const topbar = h('div', { class: 'topbar' },
     h('button', { type: 'button', 'aria-label': t('menu'), onclick: () => { navEl.classList.add('open'); scrim.hidden = false; } }, icon('menu')),
-    h('b', null, ctx.settings.app_name || 'regTester'), h('span', { id: 'topbar-page' }));
+    h('b', null, ctx.settings.app_name || 'regTester'), h('span', { id: 'topbar-page' }),
+    h('button', { type: 'button', class: 'top-search', 'aria-label': t('pal_button'), onclick: () => openPalette(ctx) }, icon('search')));
   pageEl = h('div', { class: 'page', id: 'page' });
   bandEl = h('div', { id: 'shared-band' });
   mainEl = h('main', { class: 'main' }, topbar,
@@ -271,6 +275,14 @@ async function boot() {
   setLang(store('lang') || ctx.settings.language || 'ro');
   applyTheme(store('theme') || ctx.settings.theme);
   window.addEventListener('hashchange', route);
+  // global search: Ctrl+K (⌘K) anywhere, or "/" outside text fields
+  document.addEventListener('keydown', e => {
+    const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+    const combo = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k';
+    if (!ctx.user || !(combo || (e.key === '/' && !typing))) return;
+    e.preventDefault();
+    if (!document.querySelector('.overlay')) openPalette(ctx);
+  });
   window.addEventListener('rt-auth', () => { if (ctx.user) { clearInterval(pollTimer); ctx.user = null; showLogin(t('session_expired')); } });
   window.addEventListener('error', e => ctx.api.log('ERROR', `${e.message} @ ${e.filename}:${e.lineno}`));
   window.addEventListener('unhandledrejection', e => ctx.api.log('ERROR', `Unhandled: ${e.reason?.message || e.reason}`));

@@ -17,6 +17,18 @@ function localizedDefault() {
   return d;
 }
 
+/** Texts of the default template that nobody edited are shown in the current language. */
+function localizeTemplate(T) {
+  if (T.key !== DEFAULT_TEMPLATE.key) return T;
+  const same = (value, key, original) => value === original || LANGS.some(l => value === tIn(l, key));
+  return { ...T, title: same(T.title, 'tpl_name', DEFAULT_TEMPLATE.title) ? t('tpl_name') : T.title,
+    data: { ...T.data, sections: (T.data?.sections || []).map(s => {
+      const d = DEFAULT_TEMPLATE.data.sections.find(x => x.id === s.id);
+      if (!d) return s;
+      return { ...s, label: same(s.label, 'tpl_' + s.id, d.label) ? t('tpl_' + s.id) : s.label, hint: same(s.hint, 'tpl_' + s.id + '_hint', d.hint) ? t('tpl_' + s.id + '_hint') : s.hint };
+    }) } };
+}
+
 const HINTS = {
   purpose: /what it does|purpose|scop|zweck|ce face|beschreibung/i,
   users: /who|role|rol|benutzer|users|utilizator/i,
@@ -43,7 +55,7 @@ export async function render(root, ctx) {
       await ctx.api.create('templates', localizedDefault());
       all = await ctx.records('templates', true);
     }
-    templates = all.filter(x => x.kind !== 'regspec');
+    templates = all.filter(x => x.kind !== 'regspec').map(localizeTemplate);
     specBase = all.find(x => x.kind === 'regspec') || null;
     docs = await ctx.records('docs', force);
     if (!work) newWork();

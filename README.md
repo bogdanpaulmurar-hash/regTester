@@ -62,6 +62,10 @@ Fiecare secțiune are tab-ul **Istoric**: fișierele importate și fiecare modif
 | `type:bug status:open module:Invoice release:V8.3 tag:auditor` | filtre pe câmpuri |
 | `updated>2026-09-01` | modificat după dată (și `<`, `>=`, `<=`, `created`) |
 
+## Căutare globală
+
+**Ctrl+K** (sau `/`, sau butonul **Caută peste tot** din meniu; pe telefon lupa de sus) caută în erori, test cases, funcționalități, specificații, documentație, timeline și erori cunoscute: după ID, titlu, user story, versiune sau text. Enter deschide elementul în pagina lui.
+
 ## Setări și administrare
 
 - **Setări**: limba implicită (EN/DE/RO), temă, nume aplicație, **logo propriu** (apare în meniu, tab și tray), **pornire cu Windows**, pornire direct în tray, backup la pornire, **acces din rețea pentru telefon**, tiparul codurilor de funcție, pragul de potrivire, cuvintele de umplutură, promptul AI, culorile timeline-ului, nivelul și păstrarea log-ului, contul meu.
